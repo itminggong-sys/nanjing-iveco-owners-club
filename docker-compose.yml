@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # 1. Database Service (PostgreSQL)
+  db:
+    image: postgres:15-alpine
+    container_name: iveco-db
+    restart: always
+    environment:
+      POSTGRES_USER: ${DB_USER:-admin}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-iveco_secret}
+      POSTGRES_DB: ${DB_NAME:-iveco_owners_club}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - iveco-network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U admin -d iveco_owners_club"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 2. Backend API Service (Node.js)
+  backend:
+    build: 
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: iveco-backend
+    restart: always
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - DB_HOST=db
+      - DB_PORT=5432
+      - DB_USER=${DB_USER:-admin}
+      - DB_PASSWORD=${DB_PASSWORD:-iveco_secret}
+      - DB_NAME=${DB_NAME:-iveco_owners_club}
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - iveco-network
+
+  # 3. Frontend Service (Nginx + React Static)
+  frontend:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: iveco-frontend
+    restart: always
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - iveco-network
+
+volumes:
+  postgres_data:
+
+networks:
+  iveco-network:
+    driver: bridge
